@@ -390,6 +390,7 @@ function exampleString(name: string): string {
   if (name === "sync_token" || name === "expected_sync_token") return "a1b2c";
   if (name === "value") return "a1b2c";
   if (name === "instructions") return "Dynalist is an outliner for organizing information as nested bullet-point lists.\n\n...";
+  if (name === "tag_suggestion") return "#글자-5";
   throw new Error(`No example string for field '${name}'. Add it to exampleString() in generate-docs.ts.`);
 }
 
@@ -401,6 +402,9 @@ function exampleNumber(name: string): number {
   if (name === "child_count") return 3;
   if (name === "max_depth") return 3;
   if (name === "index") return 0;
+  if (name === "exact_char_count") return 523;
+  if (name === "subtree_char_count") return 500;
+  if (name === "char_count_100unit") return 5;
   throw new Error(`No example number for field '${name}'. Add it to exampleNumber() in generate-docs.ts.`);
 }
 

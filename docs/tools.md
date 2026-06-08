@@ -432,6 +432,60 @@ Check document sync tokens without fetching content. Detect changes before an ex
 }
 ```
 
+### `get_node_subtree_stats`
+
+Analyze subtree character counts for multiple nodes. Returns each node's total character count (content + note, all descendants included) in 100-unit increments. Useful for tagging nodes with size metrics or filtering by content volume.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file_id` | string | yes | Document file ID |
+| `item_ids` | string[] | yes | Array of item IDs to analyze |
+
+**Example input:**
+```json
+{
+  "file_id": "f_abc123",
+  "item_ids": [
+    "n_item789"
+  ]
+}
+```
+
+**Response:**
+
+| Field | Type | Always present | Description |
+| --- | --- | --- | --- |
+| `file_id` | string | yes |  |
+| `stats` | object[] | yes |  |
+
+**`stats` element fields:**
+
+| Field | Type | Always present | Description |
+| --- | --- | --- | --- |
+| `item_id` | string | yes | Item ID |
+| `content` | string | yes | Item text content |
+| `subtree_char_count` | number | yes | Total character count of subtree (content + note for all descendants), rounded to 100 units |
+| `char_count_100unit` | number | yes | Character count in 100-unit increments (subtree_char_count / 100) |
+| `tag_suggestion` | string | yes | Suggested tag for this node (e.g. '#글자-5' for 500 characters) |
+
+**Example response:**
+```json
+{
+  "file_id": "f_abc123",
+  "stats": [
+    {
+      "item_id": "n_item789",
+      "content": "Buy groceries",
+      "subtree_char_count": 500,
+      "char_count_100unit": 5,
+      "tag_suggestion": "#글자-5"
+    }
+  ]
+}
+```
+
 ## Write tools
 
 ### `send_to_inbox`

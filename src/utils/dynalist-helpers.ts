@@ -598,3 +598,30 @@ export async function insertTreeUnderParent(
 
   return { totalCreated, rootNodeIds, batchesSent };
 }
+
+/**
+ * Calculate the total character count of a node's subtree,
+ * including the node itself and all descendants.
+ * Counts both content and note fields.
+ */
+export function calculateSubtreeCharCount(
+  nodeMap: Map<string, DynalistNode>,
+  nodeId: string,
+  visited: Set<string> = new Set(),
+): number {
+  const node = nodeMap.get(nodeId);
+  if (!node) return 0;
+
+  // Guard against cycles.
+  if (visited.has(nodeId)) return 0;
+  visited.add(nodeId);
+
+  let count = (node.content || "").length + (node.note || "").length;
+
+  const childIds = node.children || [];
+  for (const childId of childIds) {
+    count += calculateSubtreeCharCount(nodeMap, childId, visited);
+  }
+
+  return count;
+}

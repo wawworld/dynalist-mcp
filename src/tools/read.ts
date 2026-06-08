@@ -17,6 +17,7 @@ import {
   getPermissionLabel,
   buildNodeTree,
   applyNodeMetadata,
+  calculateSubtreeCharCount,
 } from "../utils/dynalist-helpers";
 import type { DocumentStore } from "../document-store";
 import type { ParentLevels } from "../utils/dynalist-helpers";
@@ -168,7 +169,7 @@ export function registerReadTools(server: McpServer, client: DynalistClient, ac:
         folder_id: z.string().optional().describe(
           "Starting folder. Omit to list from the top level."
         ),
-        max_depth: z.number().nullable().optional().default(null).describe(
+        max_depth: z.coerce.number().nullable().optional().default(null).describe(
           "Depth of folder nesting to include. 1 = direct children only, " +
           "2 = children + grandchildren, null = unlimited."
         ),
@@ -434,7 +435,7 @@ export function registerReadTools(server: McpServer, client: DynalistClient, ac:
         item_id: z.string().optional().describe(
           "Starting item. Omit for document root."
         ),
-        max_depth: z.number().nullable().optional().default(readDefaults.maxDepth).describe(
+        max_depth: z.coerce.number().nullable().optional().default(readDefaults.maxDepth).describe(
           "Max traversal depth. 0 = target only, 1 = target + children, null = unlimited."
         ),
         include_collapsed_children: z.boolean().optional().default(readDefaults.includeCollapsedChildren).describe(
@@ -842,6 +843,90 @@ export function registerReadTools(server: McpServer, client: DynalistClient, ac:
       }
 
       return makeResponse({ sync_tokens: syncTokens });
+    })
+  );
+
+  server.registerTool(
+    "get_node_subtree_stats",
+    {
+      description:
+        `${INSTRUCTIONS_FIRST_GUIDANCE} ` +
+        "Analyze subtree character counts for multiple nodes. " +
+        "Returns each node's total character count (content + note, all descendants included) in 100-unit increments. " +
+        "Useful for tagging nodes with size metrics or filtering by content volume.",
+      inputSchema: {
+        file_id: z.string().describe(FILE_ID_DESCRIPTION),
+        item_ids: z.array(z.string()).describe("Array of item IDs to analyze"),
+      },
+      outputSchema: {
+        file_id: z.string(),
+        stats: z.array(
+          z.object({
+            item_id: z.string().describe(ITEM_ID_DESCRIPTION),
+            content: z.string().describe("Item text content"),
+            exact_char_count: z.number().describe(
+              "Exact character count of subtree (content + note for all descendants), before rounding"
+            ),
+            subtree_char_count: z.number().describe(
+              "Total character count of subtree (content + note for all descendants), rounded to 100 units"
+            ),
+            char_count_100unit: z.number().describe(
+              "Character count in 100-unit increments (subtree_char_count / 100)"
+            ),
+            tag_suggestion: z.string().describe(
+              "Suggested tag for this node (e.g. '#글자-5' for 500 characters)"
+            ),
+          }).strict()
+        ),
+      },
+    },
+    wrapToolHandler(async ({ file_id, item_ids }: { file_id: string; item_ids: string[] }) => {
+      const config = getConfig();
+      const policy = await ac.getPolicy(file_id, config);
+      const accessError = requireAccess(policy, "read");
+      if (accessError) return makeErrorResponse(accessError.error, accessError.message);
+
+      const doc = await store.read(file_id);
+      const nodeMap = buildNodeMap(doc.nodes);
+
+      // Validate all item_ids exist in the document
+      for (const itemId of item_ids) {
+        if (!nodeMap.has(itemId)) {
+          return makeErrorResponse("ItemNotFound", `Item '${itemId}' not found in document.`);
+        }
+      }
+
+      const stats = item_ids.map((itemId) => {
+        const node = nodeMap.get(itemId);
+        if (!node) {
+          return {
+            item_id: itemId,
+            content: "",
+            exact_char_count: 0,
+            subtree_char_count: 0,
+            char_count_100unit: 0,
+            tag_suggestion: "#글자-0",
+          };
+        }
+
+        const charCount = calculateSubtreeCharCount(nodeMap, itemId);
+        const roundedCount = Math.round(charCount / 100) * 100;
+        const unitCount = roundedCount / 100;
+
+        return {
+          item_id: itemId,
+          content: node.content,
+          exact_char_count: charCount,
+          subtree_char_count: roundedCount,
+          char_count_100unit: unitCount,
+          tag_suggestion: `#글자-${unitCount}`,
+        };
+      });
+
+      return makeResponse({
+        file_id,
+        stats,
+      });
     })
   );
 }
